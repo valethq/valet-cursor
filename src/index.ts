@@ -18,6 +18,6 @@ export default definePlugin<CursorConfig>({
     const { provider, dispose } = createProvider(ctx, catalog);
     ctx.onDispose(dispose);
     ctx.scopes.provide("inference", provider, { key: PROVIDER_KEY });
-    registerSettings(ctx, realSdk, catalog);
+    registerSettings(ctx, realSdk, catalog, () => provider.listModels());
   },
 });

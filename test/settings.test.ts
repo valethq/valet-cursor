@@ -32,7 +32,7 @@ describe("settings are config", () => {
     expect(hideBuiltinTools(ctx)).toBe(props.hideBuiltinTools?.default as boolean);
     expect(maxMode(ctx)).toBe(props.maxMode?.default as boolean);
     expect(hideAuto(ctx)).toBe(props.hideAuto?.default as boolean);
-    expect(utilityModel(ctx)).toBe(props.utilityModel?.default as string);
+    expect(utilityModel(ctx)).toEqual(props.utilityModel?.default as { model: string });
   });
 
   test("config values win; an empty utility model turns side jobs off", () => {
@@ -41,7 +41,7 @@ describe("settings are config", () => {
       hideBuiltinTools: true,
       maxMode: true,
       hideAuto: true,
-      utilityModel: " ",
+      utilityModel: { model: " " },
     });
     expect(mode(ctx)).toBe("plan");
     expect(hideBuiltinTools(ctx)).toBe(true);
@@ -76,6 +76,7 @@ describe("settings@2 contribution", () => {
       } as unknown as PluginContext<CursorConfig>,
       deps,
       { get: async () => undefined, clear() {} },
+      async () => [],
     );
     expect(registered).toHaveLength(1);
     const subs = (await registered[0]?.subsections?.()) ?? [];
@@ -143,7 +144,7 @@ test("the utility model runs one tool-free send and returns its text", async () 
   expect(sends[0]?.text).toBe("Name it.\n\nchat");
   expect(agents[0]?.options.tools).toEqual([]);
   expect(agents[0]?.closed).toBe(true);
-  h.setConfig({ utilityModel: "" });
+  h.setConfig({ utilityModel: { model: "" } });
   expect(h.provider.utility?.model()).toBeUndefined();
   expect(h.provider.utility?.complete({ system: "", prompt: "" }, ac())).rejects.toThrow("no utility model");
 });

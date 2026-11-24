@@ -23,12 +23,6 @@ export const effortWord = (value: string): string => WORDS[value] ?? value;
 export const asEffort = (v: string | undefined): Effort | undefined =>
   v !== undefined && (EFFORTS as readonly string[]).includes(v) ? (v as Effort) : undefined;
 
-/** For the utility model setting, which may name an effort: "composer-2-high" -> { model, effort }. */
-export function resolveModel(id: string): { model: string; effort?: Effort } {
-  const effort = asEffort(EFFORT_SUFFIX.exec(id)?.[1]);
-  return effort ? { model: id.replace(EFFORT_SUFFIX, ""), effort } : { model: id };
-}
-
 /** Settings that pick a variant's non-effort, non-fast params. */
 export interface Preferences {
   /** Allow Max-mode variants, which carry the large context windows. */

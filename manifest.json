@@ -216,18 +216,55 @@
                       "label": "Plan"
                     }
                   ],
-                  "default": "agent"
+                  "default": "agent",
+                  "style": "cards"
                 }
               },
               {
                 "id": "utilityModel",
                 "label": "Utility model",
-                "summary": "Model for small side jobs such as naming sessions; may end in an effort (composer-2-high). Empty turns them off.",
+                "summary": "Model and effort for small side jobs such as naming sessions. No model turns them off.",
                 "input": {
-                  "type": "string",
-                  "default": "composer-2",
-                  "placeholder": "Off"
-                }
+                  "type": "group",
+                  "layout": "row",
+                  "inputs": [
+                    {
+                      "id": "model",
+                      "type": "ref",
+                      "label": "Model",
+                      "placeholder": "Off",
+                      "options": {
+                        "from": "models"
+                      }
+                    },
+                    {
+                      "id": "effort",
+                      "type": "select",
+                      "label": "Effort",
+                      "options": {
+                        "from": "efforts",
+                        "args": {
+                          "model": {
+                            "$": "utilityModel.model"
+                          }
+                        }
+                      },
+                      "when": {
+                        "set": "utilityModel.model"
+                      }
+                    }
+                  ],
+                  "default": {
+                    "model": "composer-2"
+                  }
+                },
+                "migrate": [
+                  {
+                    "map": {
+                      "match": "^\\s*(?<model>.*?)(?:-(?<effort>low|medium|high|xhigh|max|minimal|none))?\\s*$"
+                    }
+                  }
+                ]
               },
               {
                 "id": "hideAuto",

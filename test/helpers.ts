@@ -72,7 +72,7 @@ export function fakeCtx(
     () => undefined,
   );
   const { provider, dispose } = createProvider(ctx, catalog, deps);
-  registerSettings(ctx, deps, catalog);
+  registerSettings(ctx, deps, catalog, async () => []);
   /** What core does on a settings save: the new block replaces ctx.config. */
   const setConfig = (patch: Partial<CursorConfig>) => {
     current = { ...current, ...patch };

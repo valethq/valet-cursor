@@ -4,7 +4,7 @@ export type Mode = "agent" | "plan";
 export const MODES: readonly Mode[] = ["agent", "plan"];
 
 /** Effort words valet's picker and ModelOptions use (Cursor's "extra-high" is shown as "xhigh"). */
-export const EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
+export const EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
 export type Effort = (typeof EFFORTS)[number];
 
 export interface ModelConfig {
@@ -51,14 +51,14 @@ export interface CursorConfig {
   /** Per-model Cursor params that win over the picker, e.g. { "claude-opus-4-8": { "thinking": "false" } }. */
   modelParams?: Record<string, Record<string, string>>;
   /** Model for small side jobs such as session naming. Empty string turns them off. */
-  utilityModel?: string;
+  utilityModel?: { model?: string; effort?: Effort };
   /** Replaces the model list. Unset: Cursor's catalog when a key is available, else the built-in list. */
   models?: ModelConfig[];
 }
 
 export const DEFAULT_SECRET = "cursor_api_key";
 
-export const DEFAULT_LIMITS = { contextWindow: 200_000, maxOutputTokens: 64_000 } as const;
+export const DEFAULT_LIMITS = { contextWindow: 200_000, maxOutputTokens: 64_000 };
 
 /** Offered when no key is available or the catalog call fails. */
 export const DEFAULT_MODELS: ModelConfig[] = [
@@ -66,7 +66,7 @@ export const DEFAULT_MODELS: ModelConfig[] = [
   { id: "composer-2", name: "Composer 2", fast: true },
 ];
 
-export const DEFAULT_UTILITY_MODEL = "composer-2";
+export const DEFAULT_UTILITY_MODEL: { model: string; effort?: Effort } = { model: "composer-2" };
 
 export const DEFAULT_IDLE_CLOSE_MS = 15 * 60_000;
 

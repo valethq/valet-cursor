@@ -1,6 +1,13 @@
-import type { Display, PluginContext, RuntimeSubsection } from "@valethq/sdk";
-import { type CursorConfig, DEFAULT_SECRET, DEFAULT_UTILITY_MODEL, MODES, type Mode } from "./config";
-import type { Catalog, Preferences } from "./models";
+import type { Display, ModelInfo, Option, PluginContext, RuntimeSubsection } from "@valethq/sdk";
+import {
+  type CursorConfig,
+  DEFAULT_SECRET,
+  DEFAULT_UTILITY_MODEL,
+  type Effort,
+  MODES,
+  type Mode,
+} from "./config";
+import { asEffort, type Catalog, type Preferences } from "./models";
 import type { SdkDeps } from "./sdk";
 import { createUsage } from "./usage";
 
@@ -18,10 +25,13 @@ export function mode(ctx: Ctx): Mode {
   return (MODES as readonly string[]).includes(v ?? "") ? (v as Mode) : "agent";
 }
 
-/** The Utility model; an empty string turns it off. */
-export function utilityModel(ctx: Ctx): string | undefined {
-  const v = (ctx.config?.utilityModel ?? DEFAULT_UTILITY_MODEL).trim();
-  return v === "" ? undefined : v;
+/** The Utility model and its effort; no model (or an empty one) turns it off. */
+export function utilityModel(ctx: Ctx): { model: string; effort?: Effort } | undefined {
+  const v = ctx.config?.utilityModel ?? DEFAULT_UTILITY_MODEL;
+  const model = v.model?.trim() ?? "";
+  if (model === "") return undefined;
+  const effort = asEffort(v.effort);
+  return effort ? { model, effort } : { model };
 }
 
 export const hideBuiltinTools = (ctx: Ctx): boolean => ctx.config?.hideBuiltinTools ?? false;
@@ -58,11 +68,22 @@ async function authItems(ctx: Ctx, deps: SdkDeps): Promise<Display[]> {
 }
 
 /** Auth status with a reload action, and live plan usage, as runtime subsections (settings@2). */
-export function registerSettings(ctx: Ctx, deps: SdkDeps, catalog: Catalog): void {
+export function registerSettings(
+  ctx: Ctx,
+  deps: SdkDeps,
+  catalog: Catalog,
+  listModels: () => Promise<ModelInfo[]>,
+): void {
   const usage = createUsage(ctx, { key: () => apiKey(ctx) });
   ctx.scopes.define({ name: "settings", version: 2, cardinality: "many" });
   ctx.onConfigChange(() => {}); // every value is read from ctx.config when it is used
   ctx.scopes.provide("settings", {
+    options: {
+      models: async (): Promise<Option[]> =>
+        (await listModels()).map((m) => ({ value: m.id, label: m.name })),
+      efforts: async ({ model }): Promise<Option[]> =>
+        ((await listModels()).find((m) => m.id === model)?.efforts ?? []).map((e) => ({ value: e })),
+    },
     actions: {
       reloadModels: () => catalog.clear(),
       refresh: () => usage.refresh(true),
