@@ -98,18 +98,18 @@ describe("settings@2 contribution", () => {
 
   test("the view reports where the key comes from", async () => {
     const { deps } = fakeSdk(() => say("x"));
-    expect(await badge(fakeCtx({}, deps, { secrets: { cursor_api_key: "k" } }))).toEqual({
+    expect(await badge(fakeCtx({ transport: "sdk" }, deps, { secrets: { cursor_api_key: "k" } }))).toEqual({
       type: "badge",
       text: "API key found",
       tone: "good",
     });
-    expect(await badge(fakeCtx({}, deps, { secrets: {} }))).toEqual({
+    expect(await badge(fakeCtx({ transport: "sdk" }, deps, { secrets: {} }))).toEqual({
       type: "badge",
       text: "No API key",
       tone: "critical",
     });
     const loggedIn = fakeSdk(() => say("x"), { auth: async () => ({ status: "logged-in", email: "a@b.c" }) });
-    expect(await badge(fakeCtx({}, loggedIn.deps, { secrets: {} }))).toEqual({
+    expect(await badge(fakeCtx({ transport: "sdk" }, loggedIn.deps, { secrets: {} }))).toEqual({
       type: "badge",
       text: "Cursor login: a@b.c",
       tone: "good",

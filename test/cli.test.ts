@@ -243,8 +243,16 @@ test("the utility model answers in a throwaway Ask-mode session", async () => {
   await h.dispose();
 });
 
-test("the SDK transport stays the default and never starts cursor-agent", async () => {
+test("the CLI transport is the default", async () => {
   const h = cliCtx({ transport: undefined });
+  expect(h.provider.id).toBe("cursor");
+  await h.provider.listModels();
+  expect(existsSync(h.logFile)).toBe(true);
+  await h.dispose();
+});
+
+test("transport sdk keeps the Cursor SDK and never starts cursor-agent", async () => {
+  const h = cliCtx({ transport: "sdk" });
   expect(h.provider.id).toBe("cursor");
   expect(existsSync(h.logFile)).toBe(false);
   await h.dispose();

@@ -22,10 +22,10 @@ export async function apiKey(ctx: Ctx): Promise<string | undefined> {
   return ctx.config?.apiKey?.trim() || undefined;
 }
 
-/** Read once at activation; the manifest marks a change as needing a restart. */
+/** Read once at activation; the manifest marks a change as needing a restart. The CLI is the default. */
 export function transport(ctx: Ctx): Transport {
   const v = ctx.config?.transport;
-  return (TRANSPORTS as readonly string[]).includes(v ?? "") ? (v as Transport) : "sdk";
+  return (TRANSPORTS as readonly string[]).includes(v ?? "") ? (v as Transport) : "cli";
 }
 
 export function mode(ctx: Ctx): Mode {

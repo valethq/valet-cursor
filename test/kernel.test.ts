@@ -27,7 +27,7 @@ test("the real kernel loads the plugin and activates it", async () => {
     JSON.stringify({
       server: { port },
       pluginPaths: [join(home, "plugins")],
-      plugins: { "valet-cursor": { config: { denyTools: ["shell"], mode: "agent" } } },
+      plugins: { "valet-cursor": { config: { transport: "sdk", denyTools: ["shell"], mode: "agent" } } },
     }),
   );
   proc = Bun.spawn(["bun", CLI, "start", "--home", home], {

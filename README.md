@@ -16,8 +16,8 @@ The API key is a valet secret, not a setting: `~/.valet/secrets/cursor_api_key`,
 
 `transport` picks how valet runs Cursor. It is read when the plugin starts, so a change needs a valet restart.
 
-- **`sdk`** (default): `@cursor/sdk` with an API key or the SDK's login, described below.
-- **`cli`**: the locally installed Cursor CLI over ACP (`cursor-agent acp`, or `cliCommand`), signed in with `cursor-agent login`. The API key is not used. See [CLI transport](#cli-transport).
+- **`cli`** (default): the locally installed Cursor CLI over ACP (`cursor-agent acp`, or `cliCommand`), signed in with `cursor-agent login`. The API key is not used. See [CLI transport](#cli-transport).
+- **`sdk`**: `@cursor/sdk` with an API key or the SDK's login, described below. Set `transport: "sdk"` to keep using it.
 
 ## How it works
 
@@ -92,7 +92,7 @@ Settings are this plugin's config (valet-core 12.1): the UI edits them through c
 
 | Key                | Meaning                                                                                                                                                |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `transport`        | `sdk` (default) or `cli`. Needs a restart.                                                                                                             |
+| `transport`        | `cli` (default) or `sdk`. Needs a restart.                                                                                                             |
 | `cliCommand`       | ACP command for the CLI transport. Default `["cursor-agent", "acp"]`. Needs a restart.                                                                 |
 | `secret`           | Secret name for the API key. Default `cursor_api_key` (`~/.valet/secrets/cursor_api_key`, `CURSOR_API_KEY`).                                           |
 | `mode`             | `agent` (default) or `plan`.                                                                                                                           |
