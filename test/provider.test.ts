@@ -220,6 +220,25 @@ describe("resume", () => {
     await collect(s.prompt(input("two"), ac()));
     expect(agents[1]?.via).toBe("resume");
   });
+
+  test("an idle agent that disappears is recreated and sent the rebuilt history", async () => {
+    const { deps, agents, sends, stored } = fakeSdk(() => say("hi"));
+    const h = fakeCtx({ idleCloseMs: 5 }, deps);
+    const s = await open(h);
+    await collect(s.prompt(input("one", "persona"), ac()));
+    await Bun.sleep(20);
+    expect(agents[0]?.closed).toBe(true);
+    const before = s.resumeId;
+    stored.delete(before);
+    const reseed = async () => input("full history and two").content;
+    const events = await collect(s.prompt({ ...input("two"), reseed }, ac()));
+    expect(events.at(-1)).toEqual({ type: "finish", reason: "stop" });
+    expect(s.resumeId).not.toBe(before);
+    expect(h.state["s1:cursor"]).toEqual({ resumeId: s.resumeId });
+    expect(agents.at(-1)?.via).toBe("create");
+    expect(sends.at(-1)?.agentId).toBe(s.resumeId);
+    expect(sends.at(-1)?.text).toBe("persona\n\nfull history and two");
+  });
 });
 
 describe("cancel", () => {

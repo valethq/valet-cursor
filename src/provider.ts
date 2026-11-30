@@ -67,6 +67,8 @@ export function createProvider(
         missingKey: `no Cursor API key: set one in Settings, or put one in ~/.valet/secrets/${DEFAULT_SECRET} or ${DEFAULT_SECRET.toUpperCase()}`,
         log: ctx.log,
         readBlob: (blobId) => Bun.file(ctx.store.blobs.path(blobId)).bytes(),
+        onNewId: (newId) =>
+          ctx.store.sessions.setProviderState(opts.sessionId, PROVIDER_KEY, { resumeId: newId }),
         onClose: () => {
           sessions.delete(cursor);
         },

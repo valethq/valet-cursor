@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type {
   AgentOptions,
   InteractionUpdate,
@@ -22,7 +23,7 @@ import { EventQueue } from "./channel";
 import { type CursorConfig, DEFAULT_IDLE_CLOSE_MS, type Mode } from "./config";
 import { closeOpen, mapUpdate, newTurnState, type ToolInfo, type TurnState, toolInfo } from "./events";
 import { asEffort } from "./models";
-import type { SdkDeps } from "./sdk";
+import { isNotFound, type SdkDeps } from "./sdk";
 import { ASK_QUESTION, askQuestionTool } from "./questions";
 import { customTools } from "./tools";
 
@@ -56,6 +57,8 @@ export interface SessionInit {
   missingKey: string;
   log: Logger;
   readBlob(blobId: string): Promise<Uint8Array>;
+  /** The agent was replaced by a new Cursor agent; valet stores its id as the resumeId. */
+  onNewId(id: string): void;
   onClose(): void;
 }
 
@@ -83,6 +86,9 @@ export class CursorSession implements AgentSession {
   private fast?: boolean;
   private idle?: ReturnType<typeof setTimeout>;
   private lastContext?: number;
+  /** The agent was replaced before the next turn, so that turn sends valet's reseed content. */
+  private fresh = false;
+  private preamble?: string;
   /** A prompt cancelled before Cursor saved it; Cursor drops it, so the next prompt carries it. */
   private carry?: string;
 
@@ -120,12 +126,28 @@ export class CursorSession implements AgentSession {
 
   private async ensure(): Promise<SDKAgent> {
     if (this.agent) return this.agent;
-    const { deps, id } = this.init;
+    const { deps } = this.init;
     const opts = await this.agentOptions();
     if (!opts.apiKey && (await deps.authStatus().catch(() => undefined))?.status !== "logged-in")
       throw new Error(this.init.missingKey);
-    this.agent = this.existing ? await deps.resume(id, opts) : await deps.create({ ...opts, agentId: id });
-    this.force = this.existing;
+    let resumed = false;
+    if (this.existing) {
+      try {
+        this.agent = await deps.resume(this.init.id, opts);
+        resumed = true;
+      } catch (e) {
+        if (!isNotFound(e)) throw e;
+        const before = this.init.id;
+        this.init.log.warn("cursor agent not found, starting a new one", { resumeId: before });
+        this.init.id = randomUUID();
+        this.agent = await deps.create({ ...opts, agentId: this.init.id });
+        this.init.onNewId(this.init.id);
+        this.fresh = true;
+      }
+    } else {
+      this.agent = await deps.create({ ...opts, agentId: this.init.id });
+    }
+    this.force = resumed;
     this.existing = true;
     return this.agent;
   }
@@ -195,22 +217,15 @@ export class CursorSession implements AgentSession {
   }
 
   async *prompt(
-    input: { content: ModelContent[]; preamble?: string },
+    input: Parameters<AgentSession["prompt"]>[0],
     signal: AbortSignal,
   ): AsyncIterable<AgentEvent> {
-    let message: Awaited<ReturnType<CursorSession["message"]>>;
-    try {
-      message = await this.message(input);
-    } catch (e) {
-      yield { type: "finish", reason: "error", error: (e as Error).message };
-      return;
-    }
-    this.carry = undefined;
-    yield* this.turn(message, signal);
+    if (input.preamble) this.preamble = input.preamble;
+    yield* this.turn(input, signal);
   }
 
   private async *turn(
-    message: { text: string; images?: SDKImage[] },
+    input: Parameters<AgentSession["prompt"]>[0],
     signal: AbortSignal,
   ): AsyncIterable<AgentEvent> {
     clearTimeout(this.idle);
@@ -222,6 +237,21 @@ export class CursorSession implements AgentSession {
       yield { type: "finish", reason: "error", error: (e as Error).message };
       return;
     }
+    let message: Awaited<ReturnType<CursorSession["message"]>>;
+    try {
+      const fresh = this.fresh;
+      const content = fresh && input.reseed ? await input.reseed() : input.content;
+      const preamble = input.preamble ?? (fresh ? this.preamble : undefined);
+      if (fresh) {
+        this.fresh = false;
+        this.carry = undefined;
+      }
+      message = await this.message({ content, ...(preamble ? { preamble } : {}) });
+    } catch (e) {
+      yield { type: "finish", reason: "error", error: (e as Error).message };
+      return;
+    }
+    this.carry = undefined;
     const st = newTurnState(this.lastContext);
     const queue = new EventQueue<AgentEvent, Outcome>();
     const asks = new Set<(response: AgentInteractionResponse) => void>();

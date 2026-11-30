@@ -13,7 +13,7 @@ The API key is a valet secret, not a setting: `~/.valet/secrets/cursor_api_key`,
 ## How it works
 
 - One Cursor local agent per valet session. `open()` stores the agent id as `resumeId`. A new session pins a fresh UUID as the `agentId` and creates the agent on its first prompt.
-- On reopen, `Agent.resume(resumeId)` checks Cursor's local store (`~/.cursor/projects/<cwd>`). A definite `agent_not_found` starts a new agent under a new id, so valet sends the preamble again; any other failure keeps the id and retries on the first prompt.
+- On reopen, `Agent.resume(resumeId)` checks Cursor's local store (`~/.cursor/projects/<cwd>`). A definite `agent_not_found` starts a new agent under a new id, so valet sends the preamble again; any other failure keeps the id and retries on the first prompt. The same replacement can happen when an idle agent is resumed: its id is stored, and that send uses valet's `reseed` content with the cached preamble.
 - The first send after a resume passes `local.force`, which expires a run a crashed valet left active (otherwise Cursor answers `already has active run`).
 - The preamble is prepended to the first message: Cursor's `systemPrompt` replaces the whole harness prompt and is gated per account.
 - Idle agents are closed after `idleCloseMs` (default 15 min) and resumed by the next prompt.
