@@ -8,12 +8,22 @@ import type {
   SDKImage,
   ToolName,
 } from "@cursor/sdk";
-import type { AgentEvent, AgentSession, Logger, ModelContent, ModelOptions, ToolSurface } from "@valethq/sdk";
+import type {
+  AgentEvent,
+  AgentInteractionRequest,
+  AgentInteractionResponse,
+  AgentSession,
+  Logger,
+  ModelContent,
+  ModelOptions,
+  ToolSurface,
+} from "@valethq/sdk";
 import { EventQueue } from "./channel";
 import { type CursorConfig, DEFAULT_IDLE_CLOSE_MS, type Mode } from "./config";
 import { closeOpen, mapUpdate, newTurnState, type ToolInfo, type TurnState, toolInfo } from "./events";
 import { asEffort } from "./models";
 import type { SdkDeps } from "./sdk";
+import { ASK_QUESTION, askQuestionTool } from "./questions";
 import { customTools } from "./tools";
 
 export interface SessionFlags {
@@ -64,6 +74,10 @@ export class CursorSession implements AgentSession {
   private existing: boolean;
   /** Set after a resume: the first send expires a run a crashed valet left active. */
   private force = false;
+  private active?: {
+    push(event: AgentEvent): void;
+    asks: Set<(response: AgentInteractionResponse) => void>;
+  };
   private model: string;
   private effort?: string;
   private fast?: boolean;
@@ -99,7 +113,8 @@ export class CursorSession implements AgentSession {
         ...(flags.sandbox !== undefined && { sandboxOptions: { enabled: flags.sandbox } }),
       },
       ...(tools && { tools }),
-      ...(cfg.denyTools?.length && { disallowedTools: cfg.denyTools }),
+      // The builtin askQuestion rejects interactive questions in local runs; a same-named custom tool takes its place.
+      disallowedTools: [...new Set([...(cfg.denyTools ?? []), ASK_QUESTION as ToolName])],
     };
   }
 
@@ -209,6 +224,9 @@ export class CursorSession implements AgentSession {
     }
     const st = newTurnState(this.lastContext);
     const queue = new EventQueue<AgentEvent, Outcome>();
+    const asks = new Set<(response: AgentInteractionResponse) => void>();
+    const active = { push: (event: AgentEvent) => queue.push(event), asks };
+    this.active = active;
     let run: Run | undefined;
     let denied: string | undefined;
     let settled = false;
@@ -242,7 +260,10 @@ export class CursorSession implements AgentSession {
           mode: this.init.mode(),
           onDelta,
           local: {
-            customTools: customTools(this.init.tools, signal, this.init.readBlob),
+            customTools: {
+              ...customTools(this.init.tools, signal, this.init.readBlob),
+              [ASK_QUESTION]: askQuestionTool((request) => this.interact(request)),
+            },
             ...(this.force && { force: true }),
           },
         });
@@ -270,8 +291,27 @@ export class CursorSession implements AgentSession {
     } finally {
       signal.removeEventListener("abort", cancel);
       if (!settled) cancel();
+      if (this.active === active) this.active = undefined;
+      const deniedResponse: AgentInteractionResponse = { type: "option", optionId: "deny" };
+      for (const respond of asks) respond(deniedResponse);
+      asks.clear();
       this.armIdle();
     }
+  }
+
+  /** One interaction into the turn stream; unanswered questions deny when no turn can render them. */
+  private interact(request: AgentInteractionRequest): Promise<AgentInteractionResponse> {
+    const denied: AgentInteractionResponse = { type: "option", optionId: "deny" };
+    const active = this.active;
+    if (!active) return Promise.resolve(denied);
+    return new Promise<AgentInteractionResponse>((resolve) => {
+      const respond = (response: AgentInteractionResponse) => {
+        if (!active.asks.delete(respond)) return;
+        resolve(response);
+      };
+      active.asks.add(respond);
+      active.push({ type: "interaction", request, respond });
+    });
   }
 
   private *finish(

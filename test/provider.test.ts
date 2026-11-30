@@ -78,7 +78,7 @@ describe("turns", () => {
       agentId: s.resumeId,
       model: { id: "composer-2.5" },
       local: { cwd: "/tmp", settingSources: ["project"] },
-      disallowedTools: ["shell"],
+      disallowedTools: ["shell", "askQuestion"],
     });
   });
 
@@ -292,7 +292,7 @@ describe("tools", () => {
     const log: string[] = [];
     const { deps, sends } = fakeSdk(async function* (_t, c) {
       const tools = c.options.local?.customTools ?? {};
-      expect(Object.keys(tools)).toEqual(["exec", "web_search"]);
+      expect(Object.keys(tools).sort()).toEqual(["askQuestion", "exec", "web_search"]);
       const out = await tools.exec?.execute({ command: "ls" }, { toolCallId: "c9" });
       expect(out).toEqual({ content: [{ type: "text", text: "result" }] });
       yield {
@@ -406,4 +406,70 @@ test("text helper joins deltas", async () => {
 test("the provider names the Cursor logo for UIs", () => {
   const h = fakeCtx({}, fakeSdk(() => say("ok")).deps);
   expect((h.provider as { icon?: string }).icon).toBe("cursor");
+});
+
+describe("askQuestion", () => {
+  const ask = (
+    answer: (e: import("@valethq/sdk").AgentEvent) => void,
+    args: unknown = { questions: [{ question: "Which runner?", options: ["arm64", "x64"] }] },
+  ) =>
+    fakeSdk(async function* (_t, c) {
+      const tools = c.options.local?.customTools ?? {};
+      const out = await tools.askQuestion?.execute(args as Record<string, never>, { toolCallId: "c1" });
+      const first = (out as { content?: { text?: unknown }[] } | undefined)?.content?.[0];
+      yield* say(typeof first?.text === "string" ? first.text : "none");
+      return undefined;
+    });
+
+  const collect = async (
+    deps: ReturnType<typeof fakeSdk>["deps"],
+    respond: (e: import("@valethq/sdk").AgentEvent) => void,
+  ) => {
+    const s = await open(fakeCtx({}, deps));
+    const events: import("@valethq/sdk").AgentEvent[] = [];
+    for await (const e of s.prompt(input("hi"), ac())) {
+      if (e.type === "interaction") respond(e);
+      events.push(e);
+    }
+    return events;
+  };
+
+  test("asks as a question interaction and returns the answers as the tool result", async () => {
+    const { deps, agents } = ask(() => {});
+    const events = await collect(deps, (e) => {
+      if (e.type === "interaction") void e.respond({ type: "option", optionId: "arm64" });
+    });
+    const ix = events.find((e) => e.type === "interaction");
+    if (ix?.type !== "interaction") throw new Error("expected an interaction");
+    expect(ix.request).toMatchObject({
+      kind: "question",
+      title: "Which runner?",
+      callId: "c1",
+      options: [
+        { id: "arm64", label: "arm64", tone: "neutral" },
+        { id: "x64", label: "x64", tone: "neutral" },
+      ],
+    });
+    expect(events.some((e) => e.type === "text-delta" && e.text.includes('"arm64"'))).toBe(true);
+    expect(agents[0]?.options.disallowedTools).toContain("askQuestion");
+  });
+
+  test("a free-text answer comes back as text", async () => {
+    const { deps } = ask(() => {}, { questions: [{ question: "What should I name it?" }] });
+    const events = await collect(deps, (e) => {
+      if (e.type === "interaction") void e.respond({ type: "text", text: "valet" });
+    });
+    const ix = events.find((e) => e.type === "interaction");
+    if (ix?.type !== "interaction") throw new Error("expected an interaction");
+    expect(ix.request.options).toBeUndefined();
+    expect(events.some((e) => e.type === "text-delta" && e.text.includes('"valet"'))).toBe(true);
+  });
+
+  test("an unanswered question is an error result, not a fabricated answer", async () => {
+    const { deps } = ask(() => {});
+    const events = await collect(deps, (e) => {
+      if (e.type === "interaction") void e.respond({ type: "option", optionId: "deny" });
+    });
+    expect(events.some((e) => e.type === "text-delta" && e.text.includes("did not answer"))).toBe(true);
+  });
 });
