@@ -1,5 +1,7 @@
 # valet-cursor
 
+> **Deprecated.** New work goes into [valet-grok-build](https://github.com/valethq/valet-grok-build), which runs the locally installed `grok` CLI (Grok Build) and works on a free grok.com login. This plugin still works and still gets fixes; it is not archived.
+
 `inference@1` agent provider `cursor`, built on the Cursor TypeScript SDK (`@cursor/sdk`). It names the `cursor` logo (`icon`), so a UI can show the Cursor mark behind another lab's model mark.
 
 A [valet](https://github.com/valethq/valet-core) plugin: Cursor's local agent runs the loop and its own tools in-process, and valet mirrors the stream into messages and parts. Nothing is spawned and no JSON is parsed; turns go through `Agent.create` / `Agent.resume` and `agent.send(..., { onDelta })`.
