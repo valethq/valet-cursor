@@ -10,6 +10,13 @@ Imports `@valethq/sdk` only, plus the Cursor SDK. The Cursor SDK is the one depe
 
 The API key is a valet secret, not a setting: `~/.valet/secrets/cursor_api_key`, then the `CURSOR_API_KEY` environment variable (rename with `secret`). With neither, the SDK's own `Cursor.auth.login()` credential (`~/.cursor/sdk/auth.json`) is used if it exists. With none of the three, a prompt fails at once with `no Cursor API key: ...` instead of waiting out the SDK's auth retries. A paid Cursor plan is needed. The settings panel shows which source was found.
 
+## Transports
+
+`transport` picks how valet runs Cursor. It is read when the plugin starts, so a change needs a valet restart.
+
+- **`sdk`** (default): `@cursor/sdk` with an API key or the SDK's login, described below.
+- **`cli`**: the locally installed Cursor CLI over ACP (`cursor-agent acp`, or `cliCommand`), signed in with `cursor-agent login`. The API key is not used. See [CLI transport](#cli-transport).
+
 ## How it works
 
 - One Cursor local agent per valet session. `open()` stores the agent id as `resumeId`. A new session pins a fresh UUID as the `agentId` and creates the agent on its first prompt.
@@ -62,6 +69,20 @@ Legacy `id?param=value` ids from 0.1.0 still work and are sent as written. Confi
 
 The Utility model (default `composer-2`) runs one tool-free send in a throwaway agent under the temp dir; it may end in an effort (`composer-2-high`).
 
+## CLI transport
+
+With `transport: "cli"` one long-lived `cursor-agent acp` child serves every session. What was measured against cursor-agent 2026.11.22 is in `SPIKE.md`.
+
+- `open()` creates a cursor-agent session (`session/new`) or reloads one (`session/load`; its history replay is dropped). The cursor-agent session id is the `resumeId`. A reload that fails starts a new session; if that happens mid-session (the child restarted and the session is gone), the new id is stored and the next turn sends valet's `reseed` content.
+- Models are cursor-agent's own list (the ACP `model` option). Each value pins its params, such as `grok-4.7[context=256k,reasoning_effort=high,fast=true]`, and cursor-agent takes no other value, so the picker shows no effort or fast choice in this mode. An id from the SDK transport (`composer-2.5`) opens the CLI model with the same base name. `hideAuto` hides `default[]`.
+- `mode` (`agent` / `plan`) is the ACP `mode` option, applied at every prompt.
+- Valet's tools reach cursor-agent over MCP, one server per session (`valet-<sessionId>`). Their calls skip the built-in gate, because `ToolSurface.call` gates them.
+- Every built-in call goes through valet's `tool.call` gate (`ToolSurface.authorize`) as it starts, named the way the SDK transport names them (`shell`, `edit`, `read`, ...). When cursor-agent asks permission (`session/request_permission`), a denial answers "Reject" and an allow answers "Allow once", never "always". A denial also ends the turn with `valet denied <tool>: <reason>`. `denyTools` refuses by name.
+- A call cursor-agent's own allowlist runs without asking is still gated as it starts, but valet can't stop it before it runs, only end the turn. Keep cursor-agent's allowlist (`~/.cursor/cli-config.json`) empty to make every call ask.
+- Abort sends `session/cancel`. cursor-agent reports no token usage over ACP and has no `/compact` or `session/close`, so this mode emits no `usage`, has no `compact()`, and `idleCloseMs` does not apply.
+- The Utility model runs one prompt in a throwaway Ask-mode session with every tool refused.
+- A plan limit comes back as reply text ("Upgrade your plan to continue"), not an error.
+
 ## Config
 
 Settings are this plugin's config (valet-core 12.1): the UI edits them through core, and every value applies at the next prompt or agent start.
@@ -69,6 +90,8 @@ Settings are this plugin's config (valet-core 12.1): the UI edits them through c
 
 | Key                | Meaning                                                                                                                                                |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `transport`        | `sdk` (default) or `cli`. Needs a restart.                                                                                                             |
+| `cliCommand`       | ACP command for the CLI transport. Default `["cursor-agent", "acp"]`. Needs a restart.                                                                 |
 | `secret`           | Secret name for the API key. Default `cursor_api_key` (`~/.valet/secrets/cursor_api_key`, `CURSOR_API_KEY`).                                           |
 | `mode`             | `agent` (default) or `plan`.                                                                                                                           |
 | `denyTools`        | Built-ins Cursor may never offer (`disallowedTools`), e.g. `["shell"]`.                                                                                |
@@ -92,4 +115,4 @@ The Plan usage card (a view-only settings panel above the config form) shows the
 
 ## Tests
 
-`bun test` runs against a fake SDK (`test/fake-sdk.ts`) and boots the real kernel once. The live tests are skipped unless `VALET_LIVE_CURSOR=1` and `CURSOR_API_KEY` are set; `VALET_LIVE_CURSOR_MODEL` picks the model (default `composer-2`).
+`bun test` runs against a fake SDK (`test/fake-sdk.ts`) and boots the real kernel once. The CLI transport runs against a fake cursor-agent (`test/fixtures/fake-cursor-agent.ts`) built from captured messages. The live tests are skipped unless `VALET_LIVE_CURSOR=1` and `CURSOR_API_KEY` are set; `VALET_LIVE_CURSOR_MODEL` picks the model (default `composer-2`). The live CLI test runs the installed `cursor-agent` with its own login when `VALET_LIVE_CURSOR_CLI=1`; `VALET_LIVE_CURSOR_CLI_MODEL` picks the model (default `default[]`, Auto).

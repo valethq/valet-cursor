@@ -16,6 +16,27 @@
             "label": "Connection",
             "items": [
               {
+                "id": "transport",
+                "label": "Run Cursor through",
+                "summary": "The Cursor SDK runs with an API key or the SDK's login. The CLI runs the installed cursor-agent with its own login (cursor-agent login). Needs a valet restart.",
+                "input": {
+                  "type": "select",
+                  "options": [
+                    {
+                      "value": "sdk",
+                      "label": "Cursor SDK (API key)"
+                    },
+                    {
+                      "value": "cli",
+                      "label": "cursor-agent CLI"
+                    }
+                  ],
+                  "default": "sdk",
+                  "style": "cards"
+                },
+                "apply": "restart"
+              },
+              {
                 "id": "apiKey",
                 "label": "API key",
                 "summary": "Stored as a valet secret. Without one, Cursor uses CURSOR_API_KEY or its own login.",
@@ -71,6 +92,16 @@
                   "default": 900000
                 },
                 "advanced": true
+              },
+              {
+                "id": "cliCommand",
+                "label": "CLI command",
+                "summary": "Command that starts cursor-agent's ACP server for the CLI transport. Default: cursor-agent acp. Needs a valet restart.",
+                "input": {
+                  "type": "tags"
+                },
+                "advanced": true,
+                "apply": "restart"
               },
               {
                 "id": "modelParams",

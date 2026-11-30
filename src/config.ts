@@ -1,6 +1,10 @@
 import type { SettingSource, ToolName } from "@cursor/sdk";
 
 export type Mode = "agent" | "plan";
+
+/** How valet runs Cursor: the `@cursor/sdk` (an API key or the SDK's login) or the installed `cursor-agent` CLI. */
+export type Transport = "sdk" | "cli";
+export const TRANSPORTS: readonly Transport[] = ["sdk", "cli"];
 export const MODES: readonly Mode[] = ["agent", "plan"];
 
 /** Effort words valet's picker and ModelOptions use (Cursor's "extra-high" is shown as "xhigh"). */
@@ -26,6 +30,10 @@ export interface ModelConfig {
 }
 
 export interface CursorConfig {
+  /** "sdk" (default) runs `@cursor/sdk`; "cli" runs `cursor-agent acp`, signed in with `cursor-agent login`. */
+  transport?: Transport;
+  /** The ACP command for the CLI transport. Default ["cursor-agent", "acp"]. */
+  cliCommand?: string[];
   /** The Cursor API key, resolved by core from its `${secret:...}` ref (default `${secret:cursor_api_key}`). */
   apiKey?: string;
   /** Conversation mode for each send. Default "agent". */
@@ -57,6 +65,8 @@ export interface CursorConfig {
 }
 
 export const DEFAULT_SECRET = "cursor_api_key";
+
+export const DEFAULT_CLI_COMMAND = ["cursor-agent", "acp"];
 
 export const DEFAULT_LIMITS = { contextWindow: 200_000, maxOutputTokens: 64_000 };
 

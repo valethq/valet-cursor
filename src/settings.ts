@@ -6,6 +6,8 @@ import {
   type Effort,
   MODES,
   type Mode,
+  TRANSPORTS,
+  type Transport,
 } from "./config";
 import { asEffort, type Catalog, type Preferences } from "./models";
 import type { SdkDeps } from "./sdk";
@@ -18,6 +20,12 @@ type Ctx = PluginContext<CursorConfig>;
 /** The key from the apiKey setting. Undefined lets the SDK fall back to CURSOR_API_KEY and `Cursor.auth.login()`. */
 export async function apiKey(ctx: Ctx): Promise<string | undefined> {
   return ctx.config?.apiKey?.trim() || undefined;
+}
+
+/** Read once at activation; the manifest marks a change as needing a restart. */
+export function transport(ctx: Ctx): Transport {
+  const v = ctx.config?.transport;
+  return (TRANSPORTS as readonly string[]).includes(v ?? "") ? (v as Transport) : "sdk";
 }
 
 export function mode(ctx: Ctx): Mode {
@@ -54,7 +62,17 @@ export const preferences = (ctx: Ctx): Preferences => ({
   overrides: (id) => ctx.config?.modelParams?.[id] ?? {},
 });
 
-async function authItems(ctx: Ctx, deps: SdkDeps): Promise<Display[]> {
+async function authItems(ctx: Ctx, deps: SdkDeps, cli: boolean): Promise<Display[]> {
+  // The CLI transport runs on cursor-agent's own login; the API key is not used.
+  if (cli) {
+    const status = await deps.authStatus().catch(() => ({ status: "logged-out" as const }));
+    return status.status === "logged-in"
+      ? [{ type: "badge", text: "cursor-agent CLI", tone: "good" }]
+      : [
+          { type: "badge", text: "cursor-agent CLI: not signed in", tone: "critical" },
+          { type: "note", text: "Run cursor-agent login on this machine." },
+        ];
+  }
   if (await apiKey(ctx)) return [{ type: "badge", text: "API key found", tone: "good" }];
   const status = await deps.authStatus().catch(() => ({ status: "logged-out" as const }));
   if (status.status === "logged-in")
@@ -95,7 +113,7 @@ export function registerSettings(
         order: -1,
         refreshMs: 15_000,
         items: [
-          ...(await authItems(ctx, deps)),
+          ...(await authItems(ctx, deps, transport(ctx) === "cli")),
           { type: "action", text: "Reload models", action: "reloadModels" },
         ],
       },
