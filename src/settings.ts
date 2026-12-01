@@ -1,4 +1,4 @@
-import type { Display, ModelInfo, Option, PluginContext, RuntimeSubsection } from "@valethq/sdk";
+import type { ModelInfo, Option, PluginContext, RuntimeSubsection } from "@valethq/sdk";
 import {
   type CursorConfig,
   DEFAULT_SECRET,
@@ -62,30 +62,35 @@ export const preferences = (ctx: Ctx): Preferences => ({
   overrides: (id) => ctx.config?.modelParams?.[id] ?? {},
 });
 
-async function authItems(ctx: Ctx, deps: SdkDeps, cli: boolean): Promise<Display[]> {
+/** The Account status badge for the running transport (the `auth` view source). */
+export async function authBadge(
+  ctx: Ctx,
+  deps: SdkDeps,
+): Promise<{ text: string; tone: "good" | "critical" }> {
+  const status = () => deps.authStatus().catch(() => ({ status: "logged-out" as const, email: undefined }));
   // The CLI transport runs on cursor-agent's own login; the API key is not used.
-  if (cli) {
-    const status = await deps.authStatus().catch(() => ({ status: "logged-out" as const }));
-    return status.status === "logged-in"
-      ? [{ type: "badge", text: "cursor-agent CLI", tone: "good" }]
-      : [
-          { type: "badge", text: "cursor-agent CLI: not signed in", tone: "critical" },
-          { type: "note", text: "Run cursor-agent login on this machine." },
-        ];
+  if (transport(ctx) === "cli") {
+    return (await status()).status === "logged-in"
+      ? { text: "cursor-agent CLI: signed in", tone: "good" }
+      : {
+          text: "cursor-agent CLI: not signed in. Run cursor-agent login on this machine.",
+          tone: "critical",
+        };
   }
-  if (await apiKey(ctx)) return [{ type: "badge", text: "API key found", tone: "good" }];
-  const status = await deps.authStatus().catch(() => ({ status: "logged-out" as const }));
-  if (status.status === "logged-in")
-    return [
-      { type: "badge", text: status.email ? `Cursor login: ${status.email}` : "Cursor login", tone: "good" },
-    ];
-  return [
-    { type: "badge", text: "No API key", tone: "critical" },
-    { type: "note", text: `Set the API key above, or put one in ~/.valet/secrets/${DEFAULT_SECRET}.` },
-  ];
+  if (await apiKey(ctx)) return { text: "API key found", tone: "good" };
+  const s = await status();
+  if (s.status === "logged-in")
+    return { text: s.email ? `Cursor login: ${s.email}` : "Cursor login", tone: "good" };
+  return {
+    text: `No API key. Set one above, or put one in ~/.valet/secrets/${DEFAULT_SECRET}.`,
+    tone: "critical",
+  };
 }
 
-/** Auth status with a reload action, and live plan usage, as runtime subsections (settings@2). */
+/**
+ * settings@2: the manifest's Account subsection (transport, API key) reads its status badge from the `auth` view
+ * and runs `reloadModels`; plan usage is a runtime subsection because its values live in the plugin.
+ */
 export function registerSettings(
   ctx: Ctx,
   deps: SdkDeps,
@@ -106,17 +111,10 @@ export function registerSettings(
       reloadModels: () => catalog.clear(),
       refresh: () => usage.refresh(true),
     },
+    views: {
+      auth: () => authBadge(ctx, deps),
+    },
     subsections: async (): Promise<RuntimeSubsection[]> => [
-      {
-        id: "account",
-        label: "Account",
-        order: -1,
-        refreshMs: 15_000,
-        items: [
-          ...(await authItems(ctx, deps, transport(ctx) === "cli")),
-          { type: "action", text: "Reload models", action: "reloadModels" },
-        ],
-      },
       { id: "usage", label: "Plan usage", order: -1, refreshMs: 15_000, items: await usage.view() },
     ],
   });

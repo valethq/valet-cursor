@@ -21,9 +21,10 @@ const props: Record<string, { default?: unknown }> = {};
 for (const sub of manifest.settings.sections.inference.subsections)
   for (const item of sub.items as Setting[]) if (item.input) props[item.id] = { default: item.input.default };
 
-const account = async (h: ReturnType<typeof fakeCtx>): Promise<Display[]> =>
-  (await h.panel().subsections?.())?.find((s) => s.id === "account")?.items as Display[];
-const badge = async (h: ReturnType<typeof fakeCtx>) => (await account(h))[0];
+const badge = async (h: ReturnType<typeof fakeCtx>) => h.panel().views?.auth?.({});
+const accountDoc = manifest.settings.sections.inference.subsections.find(
+  (s: { id: string }) => s.id === "account",
+) as { label: string; order: number; items: (Setting | Display)[] };
 
 describe("settings are config", () => {
   test("accessors fall back to the same defaults the manifest declares", () => {
@@ -57,7 +58,7 @@ describe("settings are config", () => {
 });
 
 describe("settings@2 contribution", () => {
-  test("account and plan usage are runtime subsections; reload and refresh are actions", async () => {
+  test("plan usage is a runtime subsection; auth is a view; reload and refresh are actions", async () => {
     const { deps } = fakeSdk(() => say("x"));
     const registered: SettingsContribution[] = [];
     const ctx = fakeCtx({}, deps).ctx;
@@ -80,12 +81,36 @@ describe("settings@2 contribution", () => {
     );
     expect(registered).toHaveLength(1);
     const subs = (await registered[0]?.subsections?.()) ?? [];
-    expect(subs.map((s) => [s.id, s.label, s.refreshMs])).toEqual([
-      ["account", "Account", 15_000],
-      ["usage", "Plan usage", 15_000],
-    ]);
-    expect(subs[0]?.items.at(-1)).toEqual({ type: "action", text: "Reload models", action: "reloadModels" });
+    expect(subs.map((s) => [s.id, s.label, s.refreshMs])).toEqual([["usage", "Plan usage", 15_000]]);
+    expect(typeof registered[0]?.views?.auth).toBe("function");
+    expect(typeof registered[0]?.actions?.reloadModels).toBe("function");
     expect(typeof registered[0]?.actions?.refresh).toBe("function");
+  });
+
+  test("Account holds the transport, the SDK-only API key, the sign-in status and Reload models", () => {
+    expect(accountDoc.label).toBe("Account");
+    expect(accountDoc.order).toBeLessThan(-1);
+    const ids = accountDoc.items.map((i) => ("id" in i && i.id) || ("type" in i ? i.type : "?"));
+    expect(ids).toEqual(["transport", "apiKey", "badge", "action", "cliCommand"]);
+    const [transport, key, status, reload, cli] = accountDoc.items as [
+      Setting,
+      Setting,
+      Display,
+      Display,
+      Setting,
+    ];
+    expect(transport.apply).toBe("restart");
+    expect(transport.input.default).toBe("cli");
+    expect(key.when).toEqual({ eq: ["transport", "sdk"] });
+    expect(status).toEqual({ type: "badge", from: "auth" });
+    expect(reload).toEqual({ type: "action", text: "Reload models", action: "reloadModels" });
+    expect(cli.when).toEqual({ ne: ["transport", "sdk"] });
+    expect(cli.apply).toBe("restart");
+    const connection = manifest.settings.sections.inference.subsections.find(
+      (s: { id: string }) => s.id === "connection",
+    ) as { items: Setting[] };
+    expect(connection.items.map((i) => i.id)).not.toContain("transport");
+    expect(connection.items.map((i) => i.id)).not.toContain("apiKey");
   });
 
   test("the old secret name migrates to an apiKey ref", () => {
@@ -96,22 +121,32 @@ describe("settings@2 contribution", () => {
     expect(apiKey?.migrate).toEqual([{ from: "secret", map: { template: "${secret:{}}" } }]);
   });
 
-  test("the view reports where the key comes from", async () => {
+  test("the auth view reports where the SDK key comes from", async () => {
     const { deps } = fakeSdk(() => say("x"));
     expect(await badge(fakeCtx({ transport: "sdk" }, deps, { secrets: { cursor_api_key: "k" } }))).toEqual({
-      type: "badge",
       text: "API key found",
       tone: "good",
     });
     expect(await badge(fakeCtx({ transport: "sdk" }, deps, { secrets: {} }))).toEqual({
-      type: "badge",
-      text: "No API key",
+      text: "No API key. Set one above, or put one in ~/.valet/secrets/cursor_api_key.",
       tone: "critical",
     });
     const loggedIn = fakeSdk(() => say("x"), { auth: async () => ({ status: "logged-in", email: "a@b.c" }) });
     expect(await badge(fakeCtx({ transport: "sdk" }, loggedIn.deps, { secrets: {} }))).toEqual({
-      type: "badge",
       text: "Cursor login: a@b.c",
+      tone: "good",
+    });
+  });
+
+  test("on the CLI transport the auth view ignores the key and reports cursor-agent's login", async () => {
+    const out = fakeSdk(() => say("x"));
+    expect(await badge(fakeCtx({}, out.deps, { secrets: { cursor_api_key: "k" } }))).toEqual({
+      text: "cursor-agent CLI: not signed in. Run cursor-agent login on this machine.",
+      tone: "critical",
+    });
+    const loggedIn = fakeSdk(() => say("x"), { auth: async () => ({ status: "logged-in", email: "a@b.c" }) });
+    expect(await badge(fakeCtx({ transport: "cli" }, loggedIn.deps, { secrets: {} }))).toEqual({
+      text: "cursor-agent CLI: signed in",
       tone: "good",
     });
   });

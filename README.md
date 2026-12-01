@@ -109,7 +109,7 @@ Settings are this plugin's config (valet-core 12.1): the UI edits them through c
 | `modelParams`      | Per-model Cursor params, e.g. `{ "claude-opus-4-8": { "thinking": "false" } }`. Wins over the picker.                                                  |
 | `models`           | Replace the model list (`id`, `name?`, `contextWindow?`, `maxOutputTokens?`, `efforts?`, `defaultEffort?`, `effortParam?`, `fast?`, `fastByDefault?`). |
 
-The settings page shows whether an API key or Cursor login was found, a Plan usage card, and a "Reload models" action. Fast mode is not a plugin setting: it is chosen per model selection.
+The settings page opens with an Account panel: the transport picker, the API key (shown only for the `sdk` transport), the sign-in status of the running transport, and a "Reload models" action. Below it are a Plan usage card and the rest of the config. Fast mode is not a plugin setting: it is chosen per model selection.
 
 ## Plan usage
 
