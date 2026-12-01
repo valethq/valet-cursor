@@ -1,3 +1,4 @@
+import type { SettingsTone } from "@valethq/sdk";
 import type { ModelInfo, Option, PluginContext, RuntimeSubsection } from "@valethq/sdk";
 import {
   type CursorConfig,
@@ -68,15 +69,6 @@ export async function authBadge(
   deps: SdkDeps,
 ): Promise<{ text: string; tone: "good" | "critical" }> {
   const status = () => deps.authStatus().catch(() => ({ status: "logged-out" as const, email: undefined }));
-  // The CLI transport runs on cursor-agent's own login; the API key is not used.
-  if (transport(ctx) === "cli") {
-    return (await status()).status === "logged-in"
-      ? { text: "cursor-agent CLI: signed in", tone: "good" }
-      : {
-          text: "cursor-agent CLI: not signed in. Run cursor-agent login on this machine.",
-          tone: "critical",
-        };
-  }
   if (await apiKey(ctx)) return { text: "API key found", tone: "good" };
   const s = await status();
   if (s.status === "logged-in")
@@ -96,10 +88,10 @@ export function registerSettings(
   deps: SdkDeps,
   catalog: Catalog,
   listModels: () => Promise<ModelInfo[]>,
+  cli?: { auth(): Promise<{ text: string; tone: SettingsTone }>; reloadModels(): Promise<void> },
 ): void {
   const usage = createUsage(ctx, { key: () => apiKey(ctx) });
   ctx.scopes.define({ name: "settings", version: 2, cardinality: "many" });
-  ctx.onConfigChange(() => {}); // every value is read from ctx.config when it is used
   ctx.scopes.provide("settings", {
     options: {
       models: async (): Promise<Option[]> =>
@@ -108,14 +100,15 @@ export function registerSettings(
         ((await listModels()).find((m) => m.id === model)?.efforts ?? []).map((e) => ({ value: e })),
     },
     actions: {
-      reloadModels: () => catalog.clear(),
-      refresh: () => usage.refresh(true),
+      reloadModels: cli?.reloadModels ?? (() => catalog.clear()),
+      ...(cli ? {} : { refresh: () => usage.refresh(true) }),
     },
     views: {
-      auth: () => authBadge(ctx, deps),
+      auth: cli?.auth ?? (() => authBadge(ctx, deps)),
     },
-    subsections: async (): Promise<RuntimeSubsection[]> => [
-      { id: "usage", label: "Plan usage", order: -1, refreshMs: 15_000, items: await usage.view() },
-    ],
+    subsections: async (): Promise<RuntimeSubsection[]> =>
+      cli
+        ? []
+        : [{ id: "usage", label: "Plan usage", order: -1, refreshMs: 15_000, items: await usage.view() }],
   });
 }

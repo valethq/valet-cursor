@@ -33,7 +33,7 @@ const TTL_MS = 10 * 60_000;
 export function createCliProvider(
   ctx: PluginContext<CursorConfig>,
   key: string,
-): { provider: AgentProvider; dispose(): void } {
+): { provider: AgentProvider; reloadModels(): Promise<void>; dispose(): void } {
   const command = ctx.config?.cliCommand?.length ? ctx.config.cliCommand : DEFAULT_CLI_COMMAND;
   const client = new CliClient({ command, log: ctx.log });
   const sessions = new Set<CliSession>();
@@ -45,9 +45,9 @@ export function createCliProvider(
   let cache: { at: number; options: unknown } | undefined;
   // cursor-agent lists its models only on a session; with none open yet, a throwaway one in tmpdir asks.
   // spec-gap: cursor-agent has no session/close or delete, so that session stays in its local store.
-  const modelOptions = async (): Promise<unknown> => {
-    if (client.configOptions) return client.configOptions;
-    if (cache && Date.now() - cache.at < TTL_MS) return cache.options;
+  const modelOptions = async (force = false): Promise<unknown> => {
+    if (!force && client.configOptions) return client.configOptions;
+    if (!force && cache && Date.now() - cache.at < TTL_MS) return cache.options;
     const r = await client.request("session/new", { cwd: tmpdir(), mcpServers: [] });
     cache = { at: Date.now(), options: r.configOptions };
     return r.configOptions;
@@ -119,6 +119,9 @@ export function createCliProvider(
   };
   return {
     provider,
+    async reloadModels() {
+      await modelOptions(true);
+    },
     dispose: () => {
       for (const s of [...sessions]) void s.close();
       client.dispose();

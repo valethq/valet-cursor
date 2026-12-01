@@ -83,51 +83,77 @@
             ]
           },
           {
-            "id": "connection",
-            "label": "Connection",
+            "id": "models",
+            "label": "Models",
             "items": [
               {
-                "id": "settingSources",
-                "label": "Settings files to load",
-                "summary": "Cursor settings layers to load. None by default: valet supplies the persona and AGENTS.md.",
+                "id": "utilityModel",
+                "label": "Utility model",
+                "summary": "Model and effort for small side jobs such as naming sessions. No model turns them off.",
                 "input": {
-                  "type": "multiselect",
-                  "options": [
+                  "type": "group",
+                  "layout": "row",
+                  "inputs": [
                     {
-                      "value": "project"
+                      "id": "model",
+                      "type": "ref",
+                      "label": "Model",
+                      "placeholder": "Off",
+                      "options": {
+                        "from": "models"
+                      }
                     },
                     {
-                      "value": "user"
-                    },
-                    {
-                      "value": "team"
-                    },
-                    {
-                      "value": "mdm"
-                    },
-                    {
-                      "value": "plugins"
-                    },
-                    {
-                      "value": "all"
+                      "id": "effort",
+                      "type": "select",
+                      "label": "Effort",
+                      "options": {
+                        "from": "efforts",
+                        "args": {
+                          "model": {
+                            "$": "utilityModel.model"
+                          }
+                        }
+                      },
+                      "when": {
+                        "set": "utilityModel.model"
+                      }
                     }
-                  ]
+                  ],
+                  "default": {
+                    "model": "composer-2"
+                  }
                 },
-                "advanced": true
+                "migrate": [
+                  {
+                    "map": {
+                      "match": "^\\s*(?<model>.*?)(?:-(?<effort>low|medium|high|xhigh|max|minimal|none))?\\s*$"
+                    }
+                  }
+                ]
               },
               {
-                "id": "idleCloseMs",
-                "label": "Close idle sessions after (ms)",
-                "summary": "The next prompt resumes the session. 0 keeps them open.",
+                "id": "hideAuto",
+                "label": "Hide Auto",
+                "summary": "Leave Cursor's Auto model out of the picker. Sessions already on Auto keep using it.",
                 "input": {
-                  "type": "duration",
-                  "min": 0,
-                  "default": 900000
-                },
-                "advanced": true
+                  "type": "bool",
+                  "default": false
+                }
+              },
+              {
+                "id": "maxMode",
+                "when": { "eq": ["transport", "sdk"] },
+                "label": "Max mode",
+                "summary": "Allow Max-mode variants: the largest context windows, billed at Max-mode rates.",
+                "input": {
+                  "type": "bool",
+                  "default": false
+                }
               },
               {
                 "id": "modelParams",
+                "when": { "eq": ["transport", "sdk"] },
                 "label": "Per-model params",
                 "summary": "Cursor params pinned per model id, e.g. { \"claude-opus-4-8\": { \"thinking\": \"false\" } }. Wins over the picker.",
                 "input": {
@@ -143,6 +169,7 @@
               },
               {
                 "id": "models",
+                "when": { "eq": ["transport", "sdk"] },
                 "label": "Model list",
                 "summary": "Replaces Cursor's catalog. Rename or hide models on the Models page instead.",
                 "input": {
@@ -273,70 +300,54 @@
                   "default": "agent",
                   "style": "cards"
                 }
-              },
+              }
+            ]
+          },
+          {
+            "id": "runtime",
+            "label": "Runtime",
+            "items": [
               {
-                "id": "utilityModel",
-                "label": "Utility model",
-                "summary": "Model and effort for small side jobs such as naming sessions. No model turns them off.",
+                "id": "settingSources",
+                "when": { "eq": ["transport", "sdk"] },
+                "label": "Settings files to load",
+                "summary": "Cursor settings layers to load. None by default: valet supplies the persona and AGENTS.md.",
                 "input": {
-                  "type": "group",
-                  "layout": "row",
-                  "inputs": [
+                  "type": "multiselect",
+                  "options": [
                     {
-                      "id": "model",
-                      "type": "ref",
-                      "label": "Model",
-                      "placeholder": "Off",
-                      "options": {
-                        "from": "models"
-                      }
+                      "value": "project"
                     },
                     {
-                      "id": "effort",
-                      "type": "select",
-                      "label": "Effort",
-                      "options": {
-                        "from": "efforts",
-                        "args": {
-                          "model": {
-                            "$": "utilityModel.model"
-                          }
-                        }
-                      },
-                      "when": {
-                        "set": "utilityModel.model"
-                      }
+                      "value": "user"
+                    },
+                    {
+                      "value": "team"
+                    },
+                    {
+                      "value": "mdm"
+                    },
+                    {
+                      "value": "plugins"
+                    },
+                    {
+                      "value": "all"
                     }
-                  ],
-                  "default": {
-                    "model": "composer-2"
-                  }
+                  ]
                 },
-                "migrate": [
-                  {
-                    "map": {
-                      "match": "^\\s*(?<model>.*?)(?:-(?<effort>low|medium|high|xhigh|max|minimal|none))?\\s*$"
-                    }
-                  }
-                ]
+                "advanced": true
               },
               {
-                "id": "hideAuto",
-                "label": "Hide Auto",
-                "summary": "Leave Cursor's Auto model out of the picker. Sessions already on Auto keep using it.",
+                "id": "idleCloseMs",
+                "when": { "eq": ["transport", "sdk"] },
+                "label": "Close idle sessions after (ms)",
+                "summary": "The next prompt resumes the session. 0 keeps them open.",
                 "input": {
-                  "type": "bool",
-                  "default": false
-                }
-              },
-              {
-                "id": "maxMode",
-                "label": "Max mode",
-                "summary": "Allow Max-mode variants: the largest context windows, billed at Max-mode rates.",
-                "input": {
-                  "type": "bool",
-                  "default": false
-                }
+                  "type": "duration",
+                  "min": 0,
+                  "default": 900000
+                },
+                "advanced": true
               }
             ]
           },
@@ -346,6 +357,7 @@
             "items": [
               {
                 "id": "hideBuiltinTools",
+                "when": { "eq": ["transport", "sdk"] },
                 "label": "Hide built-in tools",
                 "summary": "Remove Cursor's own tools (shell, read, edit, grep, ...) so only valet's tools are offered.",
                 "input": {
@@ -355,6 +367,7 @@
               },
               {
                 "id": "autoReview",
+                "when": { "eq": ["transport", "sdk"] },
                 "label": "Cursor Auto-review",
                 "summary": "Let Cursor's classifier review local tool calls. Unset keeps the SDK default.",
                 "input": {
@@ -363,6 +376,7 @@
               },
               {
                 "id": "sandbox",
+                "when": { "eq": ["transport", "sdk"] },
                 "label": "Cursor sandbox",
                 "summary": "Run Cursor's shell commands in its local sandbox. Unset keeps the SDK default.",
                 "input": {
@@ -372,7 +386,7 @@
               {
                 "id": "denyTools",
                 "label": "Denied tools",
-                "summary": "Built-in tools Cursor may never offer, e.g. shell.",
+                "summary": "Native tool names Valet denies, e.g. shell. In CLI mode, an allowlisted tool can start before the denial takes effect.",
                 "input": {
                   "type": "tags"
                 },
@@ -380,6 +394,7 @@
               },
               {
                 "id": "tools",
+                "when": { "eq": ["transport", "sdk"] },
                 "label": "Built-in tool set",
                 "summary": "The built-in tools offered. Unset keeps Cursor's defaults; \"mcp\" is always kept so valet's tools stay.",
                 "input": {

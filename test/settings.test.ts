@@ -107,7 +107,7 @@ describe("settings@2 contribution", () => {
     expect(cli.when).toEqual({ ne: ["transport", "sdk"] });
     expect(cli.apply).toBe("restart");
     const connection = manifest.settings.sections.inference.subsections.find(
-      (s: { id: string }) => s.id === "connection",
+      (s: { id: string }) => s.id === "models",
     ) as { items: Setting[] };
     expect(connection.items.map((i) => i.id)).not.toContain("transport");
     expect(connection.items.map((i) => i.id)).not.toContain("apiKey");
@@ -138,17 +138,31 @@ describe("settings@2 contribution", () => {
     });
   });
 
-  test("on the CLI transport the auth view ignores the key and reports cursor-agent's login", async () => {
-    const out = fakeSdk(() => say("x"));
-    expect(await badge(fakeCtx({}, out.deps, { secrets: { cursor_api_key: "k" } }))).toEqual({
-      text: "cursor-agent CLI: not signed in. Run cursor-agent login on this machine.",
-      tone: "critical",
+  test("CLI settings use the CLI account and refresh adapters instead of SDK plan usage", async () => {
+    const { deps } = fakeSdk(() => say("x"));
+    const h = fakeCtx({}, deps);
+    let settings: SettingsContribution | undefined;
+    const ctx = {
+      ...h.ctx,
+      scopes: {
+        define() {},
+        provide(_name: string, value: SettingsContribution) {
+          settings = value;
+          return { dispose() {} };
+        },
+      },
+    } as unknown as PluginContext<CursorConfig>;
+    let refreshed = false;
+    registerSettings(ctx, deps, { get: async () => undefined, clear() {} }, async () => [], {
+      auth: async () => ({ text: "CLI status", tone: "good" }),
+      async reloadModels() {
+        refreshed = true;
+      },
     });
-    const loggedIn = fakeSdk(() => say("x"), { auth: async () => ({ status: "logged-in", email: "a@b.c" }) });
-    expect(await badge(fakeCtx({ transport: "cli" }, loggedIn.deps, { secrets: {} }))).toEqual({
-      text: "cursor-agent CLI: signed in",
-      tone: "good",
-    });
+    expect(await settings?.views?.auth?.({})).toEqual({ text: "CLI status", tone: "good" });
+    expect(await settings?.subsections?.()).toEqual([]);
+    await settings?.actions?.reloadModels?.({});
+    expect(refreshed).toBe(true);
   });
 });
 

@@ -109,7 +109,7 @@ Settings are this plugin's config (valet-core 12.1): the UI edits them through c
 | `modelParams`      | Per-model Cursor params, e.g. `{ "claude-opus-4-8": { "thinking": "false" } }`. Wins over the picker.                                                  |
 | `models`           | Replace the model list (`id`, `name?`, `contextWindow?`, `maxOutputTokens?`, `efforts?`, `defaultEffort?`, `effortParam?`, `fast?`, `fastByDefault?`). |
 
-The settings page opens with an Account panel: the transport picker, the API key (shown only for the `sdk` transport), the sign-in status of the running transport, and a "Reload models" action. Below it are a Plan usage card and the rest of the config. Fast mode is not a plugin setting: it is chosen per model selection.
+The Account panel shows the active transport's sign-in status. The SDK reads its own login and renders the Plan usage card. The CLI checks its login with `cursor-agent status --format json`. Reload models refreshes the catalog for the running transport. SDK-only settings are shown when SDK is selected. A transport change takes effect after Valet restarts.
 
 ## Plan usage
 
