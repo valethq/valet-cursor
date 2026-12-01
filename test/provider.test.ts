@@ -230,6 +230,16 @@ describe("resume", () => {
     expect(agents[0]?.closed).toBe(true);
     const before = s.resumeId;
     stored.delete(before);
+    const broken = await collect(
+      s.prompt(
+        {
+          ...input("two"),
+          reseed: async () => [{ type: "image", mime: "image/png", blobId: "missing" }],
+        },
+        ac(),
+      ),
+    );
+    expect(broken.at(-1)).toMatchObject({ type: "finish", reason: "error" });
     const reseed = async () => input("full history and two").content;
     const events = await collect(s.prompt({ ...input("two"), reseed }, ac()));
     expect(events.at(-1)).toEqual({ type: "finish", reason: "stop" });

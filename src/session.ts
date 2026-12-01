@@ -139,9 +139,10 @@ export class CursorSession implements AgentSession {
         if (!isNotFound(e)) throw e;
         const before = this.init.id;
         this.init.log.warn("cursor agent not found, starting a new one", { resumeId: before });
-        this.init.id = randomUUID();
-        this.agent = await deps.create({ ...opts, agentId: this.init.id });
-        this.init.onNewId(this.init.id);
+        const id = randomUUID();
+        this.agent = await deps.create({ ...opts, agentId: id });
+        this.init.id = id;
+        this.init.onNewId(id);
         this.fresh = true;
       }
     } else {
@@ -242,10 +243,7 @@ export class CursorSession implements AgentSession {
       const fresh = this.fresh;
       const content = fresh && input.reseed ? await input.reseed() : input.content;
       const preamble = input.preamble ?? (fresh ? this.preamble : undefined);
-      if (fresh) {
-        this.fresh = false;
-        this.carry = undefined;
-      }
+      if (fresh) this.carry = undefined;
       message = await this.message({ content, ...(preamble ? { preamble } : {}) });
     } catch (e) {
       yield { type: "finish", reason: "error", error: (e as Error).message };
@@ -301,6 +299,7 @@ export class CursorSession implements AgentSession {
         yield { type: "finish", reason: "error", error: (e as Error).message };
         return;
       }
+      this.fresh = false;
       this.force = false;
       if (signal.aborted || denied) cancel();
       run.wait().then(
